@@ -89,7 +89,7 @@ details{margin:8px 8px 0}summary{cursor:pointer;font-weight:700}
  <div><span id="hFuelName">Fuel laps left</span><b id="hFuel">–</b></div>
  <button id="reset">Restart race</button>
  <button id="tracks">Change track</button>
- <button id="fbOpen">Give feedback</button><span>version 13.0</span>
+ <button id="fbOpen">Give feedback</button><span>version 14.0</span>
  <details id="menu"><summary>Panels</summary><div id="toggles" class="row"></div><button id="tidy">Close up gaps</button> <button id="relayout">Reset layout</button></details>
 </header>
 <details open class="p" id="help"><summary>How to run your first race (read this once)</summary>
@@ -817,7 +817,7 @@ $('relayout').onclick=()=>{try{localStorage.removeItem(KEY)}catch(e){}layout();r
 $('tidy').onclick=()=>{tidy();apply();save();render()};
 /* feedback */
 $('fbOpen').onclick=()=>{if(running)$('start').click();$('fbMsg').textContent='';$('fb').hidden=false;$('fbText').focus()};$('fbClose').onclick=()=>$('fb').hidden=true;
-$('fbCopy').onclick=async()=>{const text=`ApexWall 13.0 feedback\n${K.name}, ${LAPS} laps, lap ${S.lap}, best ${fmt(S.best)}\n\n${$('fbText').value}`;
+$('fbCopy').onclick=async()=>{const text=`ApexWall 14.0 feedback\n${K.name}, ${LAPS} laps, lap ${S.lap}, best ${fmt(S.best)}\n\n${$('fbText').value}`;
  try{await navigator.clipboard.writeText(text);$('fbMsg').textContent='Copied. Paste it into a message.'}catch(e){$('fbText').value=text;$('fbText').select();$('fbMsg').textContent='Press Ctrl+C (Cmd+C on Mac) to copy.'}};
 /* wiring */
 function reset(saved){drawn=-1;shown=null;sel=focus=null;$('planOut').textContent='';S=saved?{water:0,vis:null,phase:'race',rt:0,warned:{},chk:{},coldStart:0,scInfo:null,wxAt:0,wx:weatherPlan().wx,tc:5,abs:5,bias:57,tl:0,comp:'slick',rain:false,change:0,mandatory:false,...saved}:fresh();$('compSel').value=S.comp;buildField();myRow=-1;S.rv.forEach(x=>{x.wear??=100;x.comp??=S.comp});if(!S.cur||!S.rlt)newLap();said={};running=false;$('start').textContent=S.finished?'Finished':S.t?'▶ Resume':'▶ Start formation';
@@ -1921,7 +1921,7 @@ function evaluate(p,wx=testWeather(),sim=null){const s0=nowState(),pace=p.pace||
   const t=sc?BASE/.7:BASE+M[pace].d+CAR.compPace(comp)+CAR.wearLoss(comp,Math.max(0,wear-w/2))+tyrePen(comp,water)+wetLoss(water)+CAR.fuelFx*(fuel-startFuel()/2)*(CAR.id=='wec'?.3:1);
   if(fuel<burn-1e-9){out=l;break}
   if(!isWet(comp)&&water>16&&!st.wetOn)st.wetOn=l;if(isWet(comp)&&water<8)st.dryOn++;
-  fuel-=burn;wear=Math.max(0,wear-w);time+=t*part;laps.push({l,t:t*part,wear,comp,fuel,water});
+  fuel-=burn;const before=wear;wear=Math.max(0,wear-w);time+=t*part;laps.push({l,t:t*part,wear,comp,fuel,water,before,w});
   water+=((rain?75:0)-water)*Math.min(1,t/(rain?200:300));
   /* in a simulated safety car the wall brings a stop forward, as a team would */
   const nx=stops[k],s=nx?.lap==l?nx:sc&&nx&&nx.lap>l&&nx.lap-l<=4&&wear<80&&l<LAPS?nx:null;
@@ -1942,7 +1942,13 @@ function suggestPlans(wx=testWeather()){const s0=nowState(),dry=CAR.id=='gt3'?['
    if(all.length<6000)for(const c of tyres)for(let x=first+1;x<LAPS-3;x+=step)for(let y=x+2;y<LAPS-1;y+=step)add(a,[{lap:x,comp:b},{lap:y,comp:c}])}}
  if(!all.length)return[];all.sort((a,b)=>a.score-b.score);
  const A=all[0],B=all.find(q=>q.shape!=A.shape&&q.p.stops.length!=A.p.stops.length)||all.find(q=>q.shape!=A.shape),C=all.find(q=>q!==A&&q!==B&&q.shape!=A.shape&&q.shape!=B?.shape&&q.r.low>=A.r.low)||all.find(q=>q!==A&&q!==B&&q.shape!=A.shape&&q.shape!=B?.shape);
- return[A,B,C].filter(Boolean).map((q,i)=>({id:'ABC'[i],...q.p,r:q.r}))}
+ const out=q=>q.map((x,i)=>({id:'ABC'[i],...x.p,r:x.r}));
+ if(planCtx.pre&&!racing()){const safe=all.filter(q=>q.r.low>=25),alive=all.filter(q=>q.r.laps.every(x=>x.before-x.w>0)),pool=safe.length?safe:alive.length?alive:all;
+  const pick=[pool[0]],has=q=>pick.some(x=>x.shape==q.shape),fast=all.reduce((a,b)=>b.r.time<a.r.time?b:a);
+  if(!has(fast)&&fast.r.time<pool[0].r.time-.05)pick.push(fast);
+  for(const q of [...pool.filter(q=>q.p.stops.length!=pool[0].p.stops.length),...pool,...all]){if(pick.length>=3)break;if(!has(q))pick.push(q)}
+  return out(pick)}
+ return out([A,B,C].filter(Boolean))}
 /* your own plans are remembered for each circuit and race length */
 let myPlans={};try{myPlans=JSON.parse(localStorage.getItem('apexwall-plans'))||{}}catch(e){}
 const savePlans=()=>{try{localStorage.setItem('apexwall-plans',JSON.stringify(myPlans))}catch(e){}};
@@ -2145,6 +2151,126 @@ nav.prepend(engBtn);
 const extras_=['Practice','Qualifying','Car setup','Instructor'];
 document.head.append(H('style',{textContent:'body.eng #help,body.eng #toggles,body.eng .extra{display:none!important}'}));
 [...nav.querySelectorAll('button')].forEach(x=>{if(extras_.includes(x.textContent))x.classList.add('extra')});
+
+</script>
+<script>
+/* ===== pre-race strategy simulator: choose, preview, edit, then start. The live race view is unchanged ===== */
+document.head.append(H('style',{textContent:`
+.ps-row{display:grid;grid-template-columns:130px minmax(0,1fr) 44px 80px 230px;gap:12px;align-items:center;width:100%;text-align:left;margin:0 0 5px;padding:6px 8px;border:1px solid var(--line);background:var(--pan);color:var(--tx);border-radius:8px}
+.ps-row.sel{border-color:var(--c);background:#172534}.ps-head{display:grid;grid-template-columns:130px minmax(0,1fr) 44px 80px 230px;gap:12px;padding:0 9px 4px;color:var(--mu);font-size:12px}
+.ps-tl{display:flex;gap:3px;height:26px}.ps-tl span{display:flex;align-items:center;justify-content:center;border-radius:4px;font-weight:700;font-size:12px;overflow:hidden;white-space:nowrap;min-width:0;color:#08080a}
+.ps-tl .over{background:repeating-linear-gradient(45deg,#5a1d26 0 7px,#21090d 7px 14px);color:#ffd0d4}.ps-tl .ghost{background:#191d27;color:var(--mu)}
+.ps-laps{display:flex;gap:2px;align-items:flex-end}.ps-laps div{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--mu);white-space:nowrap}
+.ps-laps i{display:flex;flex-direction:column;justify-content:flex-end;width:100%;height:110px;background:#191d27;border-radius:3px}.ps-laps i b{display:block;border-radius:3px}
+.ps-stints{display:flex;gap:2px;margin-bottom:8px}.ps-stints div{min-width:0;background:#191d27;border-radius:4px;padding:4px 7px;overflow:hidden;white-space:nowrap}
+.ps-bad{border:2px solid var(--r);background:#2a1216;border-radius:10px;padding:10px 14px;margin-bottom:10px}
+.ps-go{font-size:17px;font-weight:700;padding:13px 28px;margin-left:auto}.ps-go:disabled{opacity:.4;cursor:not-allowed}
+.ps-stint{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:6px 0}.ps-stint.bad{border-color:var(--r)}
+.ps-stint button{min-height:38px}
+@media(max-width:760px){.ps-head{display:none}.ps-row{grid-template-columns:minmax(0,1fr) auto}.ps-row .ps-tl{grid-column:1/-1;order:5}.ps-row>span:last-child{grid-column:1/-1;order:6}}`}));
+const TYRE={soft:['S','#ff6b78'],medium:['M','#ffc400'],hard:['H','#e8edf5'],inter:['I','#3ddc84'],wet:['W','#38bdf8'],slick:['SL','#c4b5fd']};
+const tyreUi=c=>TYRE[c]||[cap1(CAR.tyreName(c))[0],'#c4b5fd'];
+/* the first moment any stint runs out of tyre */
+function zeroAt(r){const x=r.laps.find(x=>x.before-x.w<=1e-9);if(!x)return null;const frac=Math.max(0,Math.min(1,x.before/x.w)),i=r.stints.findIndex(s=>x.l>=s.from&&x.l<=s.to);return{lap:x.l,frac,at:x.l-1+frac,comp:x.comp,i}}
+const when=z=>(z.frac<.35?'early in':z.frac<=.65?'halfway through':'late in')+' lap '+z.lap;
+function timeline(r){const z=zeroAt(r),out=[];r.stints.forEach((s,i)=>{const n=s.to-s.from+1,[k,col]=tyreUi(s.comp),name=cap1(CAR.tyreName(s.comp));
+  if(z&&i>z.i)out.push(H('span',{className:'ghost',style:`flex:${n}`,textContent:k+' · not reached'}));
+  else if(z&&i==z.i){const good=Math.max(0,z.at-(s.from-1)),over=n-good;out.push(H('span',{style:`flex:${good};background:${col}`,textContent:`${k} to ${z.at.toFixed(1)}`,title:`${name}: 0% at lap ${z.at.toFixed(1)}`}));if(over>.01)out.push(H('span',{className:'over',style:`flex:${over}`,textContent:'0%'}))}
+  else out.push(H('span',{style:`flex:${n};background:${col}`,textContent:`${k} · ${n}`,title:`${name}, laps ${s.from}–${s.to}, ends at ${Math.floor(s.wear)}%`}))});
+ return H('div',{className:'ps-tl'},out)}
+function lapBars(r){const z=zeroAt(r),few=LAPS<=24;
+ const head=H('div',{className:'ps-stints'},r.stints.map((s,i)=>H('div',{style:`flex:${s.to-s.from+1} 1 0;border-top:5px solid ${tyreUi(s.comp)[1]}`,title:`${cap1(CAR.tyreName(s.comp))}, laps ${s.from}–${s.to}`},H('b',{textContent:`${cap1(CAR.tyreName(s.comp))} · ${s.to-s.from+1}`}),H('div',{className:'mu',textContent:z&&i>z.i?'not reached':z&&i==z.i?`0% at lap ${z.at.toFixed(1)}`:`ends ${Math.floor(s.wear)}%`}))));
+ const bars=H('div',{className:'ps-laps'},Array.from({length:LAPS},(_,j)=>{const l=j+1,x=r.laps.find(q=>q.l==l),dead=z&&l>=z.lap,gone=!x||(z&&r.stints.findIndex(s=>l>=s.from&&l<=s.to)>z.i),over=dead&&!gone,w=x?Math.floor(x.wear):0;
+  const fill=over?H('b',{style:'height:100%;background:repeating-linear-gradient(45deg,#5a1d26 0 7px,#21090d 7px 14px)'}):gone?null:H('b',{style:`height:${Math.max(2,x.wear)}%;background:${tyreUi(x.comp)[1]}`});
+  return H('div',{title:gone?`Lap ${l}: not reached`:over?`Lap ${l}: tyre at 0%`:`Lap ${l}: ${CAR.tyreName(x.comp)}, ${w}% left at the end of the lap`},
+   few?H('span',{textContent:gone?'–':over?'0%':w+'%',style:`font-weight:700;color:${over?'var(--r)':w<25?'var(--y)':'var(--tx)'}`}):null,H('i',{},fill),H('span',{textContent:few?'L'+l:l==1||l%5==0?l:'\u00a0'}))}));
+ return H('div',{},head,bars)}
+function check(r){const z=zeroAt(r);if(z)return['▲ '+cap1(CAR.tyreName(z.comp))+' 0% at lap '+z.at.toFixed(1),'var(--r)'];
+ if(r.out)return['▲ Runs out on lap '+r.out,'var(--r)'];if(r.rule)return['▲ Breaks the two-tyre or pit-stop rule','var(--r)'];
+ const low=Math.floor(r.low);return low<25?[`Falls to ${low}%`,'var(--y)']:['Stays above 25%','var(--g)']}
+/* editing keeps one tidy list of stops: in order, one per lap */
+function tidy(p){const seen=new Set();p.stops=p.stops.filter(s=>s.lap>=1&&s.lap<LAPS).sort((a,b)=>a.lap-b.lap).filter(s=>!seen.has(s.lap)&&seen.add(s.lap));return p}
+const copyPlan=p=>({seq0:p.seq0,pace:p.pace,stops:p.stops.map(s=>({...s}))});
+let undoStack=[];
+const change=(p,fn)=>{undoStack.push({p,was:copyPlan(p)});if(undoStack.length>40)undoStack.shift();fn();tidy(p);redraw()};
+const showPlan=id=>{planCtx.sel=id;redraw()};
+/* a changed copy of the selected plan: your own plan is edited in place, a suggested one becomes a new plan of yours */
+function applyFix(cur,fixed){const list=mine();if(cur.my!=null){change(list[cur.my],()=>Object.assign(list[cur.my],copyPlan(fixed)));return}
+ if(list.length>=6)list.pop();list.push(copyPlan(fixed));planCtx.sel=String(list.length);redraw()}
+function fixesFor(cur,z,wx,sug,best){const out=[],p=cur.p,stint=cur.r.stints[z.i],idx=p.stops.findIndex(s=>s.lap==stint.to),dry=CAR.id=='gt3'?'slick':'hard';
+ const tryPlan=(title,q)=>{const r=evaluate(tidy(q),wx);if(!zeroAt(r)&&!r.out&&!r.rule){out.push({title,q,r});return true}return false};
+ for(let lap=Math.floor(z.at);lap>=stint.from;lap--){const q=copyPlan(p);if(idx>=0)q.stops[idx].lap=lap;else q.stops.push({lap,comp:dry,add:null});
+  if(tryPlan(idx>=0?`Box earlier, at lap ${lap}`:`Add a stop at lap ${lap}`,q))break}
+ const safe=sug.find(s=>!zeroAt(s.r)&&s.id!=cur.id);if(safe)out.push({title:`Use the stops from Plan ${safe.id}`,q:{seq0:safe.seq0,stops:safe.stops,pace:'normal'},r:safe.r});
+ return out}
+function preview(cur,wx,sug,best){const r=cur.r,z=zeroAt(r),d=delta(r,best),[note,col]=check(r);
+ const start=H('button',{className:'on ps-go',textContent:z?'Start race (fix tyres first)':`Start race with ${cur.name}`,disabled:!!z,onclick:()=>usePlan(cur.id,r)});
+ const box=box2(`Preview: ${cur.name}`,H('p',{className:'mu',textContent:'Estimated tyre life at the end of each lap, from the simulator\u2019s tyre model. Nothing has been raced yet.',style:'margin-top:0'}));
+ if(z){const to=r.stints[z.i].to;box.append(H('div',{className:'ps-bad',role:'alert'},H('b',{style:'color:var(--r);font-size:16px',textContent:`▲ Strategy needs a change: ${CAR.tyreName(z.comp)} reach 0% ${when(z)}`}),
+   H('div',{textContent:`${to<LAPS?`You planned to box at the end of lap ${to}`:`You planned to run them to the finish`}. That leaves ${(to-z.at).toFixed(1)} laps with no tyre life. The plan is only valid up to lap ${z.at.toFixed(1)}.`})))}
+ else if(r.out||r.rule)box.append(H('div',{className:'ps-bad',role:'alert'},H('b',{style:'color:var(--r)',textContent:r.out?`▲ This plan runs out of ${CAR.id=='wec'?'energy':'fuel'} on lap ${r.out}. Add more at a stop, or add a stop.`:'▲ '+r.rule})));
+ box.append(lapBars(r));
+ if(z){const fixes=fixesFor(cur,z,wx,sug,best);box.append(H('div',{style:'display:flex;flex-wrap:wrap;gap:10px;margin-top:10px'},
+   fixes.map(f=>H('div',{className:'ps-stint',style:'flex:1 1 240px;margin:0'},H('div',{},H('b',{textContent:f.title}),H('div',{className:'mu',textContent:`Stints end at ${f.r.stints.map(s=>Math.floor(s.wear)+'%').join(', ')} · ${delta(f.r,best)}`})),btn('Apply and preview',()=>applyFix(cur,f.q)))),
+   H('div',{className:'ps-stint',style:'flex:1 1 200px;margin:0'},H('b',{textContent:'Change it yourself'}),btn('Open editor',()=>openEditor(cur)))))}
+ box.append(H('div',{className:'row',style:'margin-top:12px;align-items:center;gap:22px'},
+   H('span',{},H('div',{className:'mu',textContent:'Pit stops'}),H('b',{textContent:r.stops.length?r.stops.map(s=>'lap '+s.lap).join(', '):'none'})),
+   H('span',{},H('div',{className:'mu',textContent:'Lowest tyre life'}),H('b',{textContent:Math.floor(r.low)+'%',style:'color:'+(z?'var(--r)':r.low<25?'var(--y)':'var(--g)')})),
+   H('span',{},H('div',{className:'mu',textContent:'Against quickest'}),H('b',{textContent:d})),start));
+ return box}
+function openEditor(cur){const list=mine();if(cur?.my!=null)planCtx.edit=cur.my;else if(cur){const key=x=>JSON.stringify(tidy(copyPlan(x)));let j=list.findIndex(x=>key(x)==key(cur.p));if(j<0){if(list.length>=6)list.pop();list.push(copyPlan(cur.p));j=list.length-1}planCtx.edit=j}else planCtx.edit=0;planCtx.view='edit';undoStack=[];redraw();room.scrollTop=0}
+function editor(wx){const list=mine(),i=Math.min(planCtx.edit||0,list.length-1),p=tidy(list[i]),r=evaluate(p,wx),z=zeroAt(r),[note,col]=check(r),name='My plan '+(i+1);planCtx.edit=i;
+ const small=(t,label,fn,off)=>H('button',{textContent:t,title:label,ariaLabel:label,disabled:!!off,onclick:fn,style:'min-width:38px'});
+ const tyreRow=(value,keep,fn)=>H('span',{style:'display:flex;flex-wrap:wrap;gap:4px'},[...CAR.compounds,...(keep?['keep']:[])].map(c=>{const on=c==value,col=c=='keep'?'#8b97aa':tyreUi(c)[1];return H('button',{textContent:c=='keep'?'Keep tyres':cap1(CAR.tyreName(c)),ariaPressed:on,onclick:()=>fn(c),style:`border:2px solid ${col};background:${on?col:'transparent'};color:${on?'#08080a':'var(--tx)'};font-weight:700`})}));
+ const rows=Array.from({length:p.stops.length+1},(_,k)=>{const prev=p.stops[k-1],s=p.stops[k],from=prev?prev.lap+1:1,to=s?s.lap:LAPS,next=p.stops[k+1]?p.stops[k+1].lap:LAPS,st=r.stints[k],bad=z&&z.i==k;
+  const move=v=>change(p,()=>s.lap=Math.max(from,Math.min(next-1,Math.round(v)||from)));
+  return H('div',{className:'ps-stint'+(bad?' bad':'')},H('b',{textContent:'Stint '+(k+1),style:'width:58px'}),H('span',{className:'mu',textContent:`Laps ${from}–${to}`,style:'width:88px'}),
+   tyreRow(k?prev.comp:p.seq0,k>0&&CAR.id!='f1',c=>change(p,()=>{if(k)prev.comp=c;else p.seq0=c})),
+   k&&CAR.refuel?H('span',{},CAR.id=='wec'?'Add energy ':'Add fuel ',numIn(prev.add??0,0,CAR.cap,v=>change(p,()=>prev.add=v)),CAR.id=='wec'?' %':' L'):null,
+   s?H('span',{style:'display:flex;gap:6px;align-items:center'},'Box end of lap ',small('−','Stop one lap earlier',()=>move(s.lap-1),s.lap<=from),numIn(s.lap,from,next-1,move),small('+','Stop one lap later',()=>move(s.lap+1),s.lap>=next-1)):null,
+   H('b',{style:'margin-left:auto;color:'+(bad?'var(--r)':z&&k>z.i?'var(--mu)':st&&st.wear<25?'var(--y)':'var(--g)'),textContent:bad?`0% at lap ${z.at.toFixed(1)}`:z&&k>z.i?'not reached':st?`${Math.floor(st.wear)}% at ${s?'stop':'finish'}`:'–'}),
+   p.stops.length?btn(s?'Delete stop':'Remove stint',()=>change(p,()=>p.stops.splice(s?k:k-1,1))):null)});
+ const add=()=>{if(p.stops.length>=5)return;const edges=[0,...p.stops.map(s=>s.lap),LAPS];let k=0;for(let j=1;j<edges.length-1;j++)if(edges[j+1]-edges[j]>edges[k+1]-edges[k])k=j;const len=edges[k+1]-edges[k];if(len<2)return;
+  const tyre=k?p.stops[k-1].comp:p.seq0;change(p,()=>p.stops.push({lap:edges[k]+Math.ceil(len/2),comp:tyre=='keep'?CAR.compounds[0]:tyre,add:null}))};
+ return box2('Edit strategy',
+  H('div',{className:'row',style:'align-items:center'},btn('← Back to plans',()=>{planCtx.view='';planCtx.sel=String(i+1);redraw();room.scrollTop=0}),
+   list.map((_,j)=>btn('My plan '+(j+1),()=>{planCtx.edit=j;redraw()},j==i?'on':'')),
+   btn('+ New plan',()=>{if(list.length<6){list.push(newPlan());planCtx.edit=list.length-1;redraw()}}),btn('Duplicate',()=>{if(list.length<6){list.push(copyPlan(p));planCtx.edit=list.length-1;redraw()}}),
+   btn('Delete plan',()=>{if(list.length>1){list.splice(i,1);undoStack=[];planCtx.edit=0;redraw()}else{list[0]=newPlan();undoStack=[];redraw()}})),
+  H('div',{style:'margin:12px 0 4px'},timeline(r),H('div',{className:'mu',style:'display:flex;justify-content:space-between;font-size:12px'},H('span',{textContent:'Lap 1'}),H('span',{textContent:'Lap '+LAPS}))),
+  H('div',{style:`font-weight:700;color:${col}`,textContent:z?`${note}. Change the tyre or move the stop.`:note}),
+  H('div',{className:'row'},'Driving pace ',choose(PACES,p.pace||'normal',v=>change(p,()=>p.pace=v))),
+  rows,
+  H('div',{className:'row',style:'align-items:center;margin-top:10px'},btn('+ Add pit stop',add),undoStack.length?btn('Undo last change',()=>{const u=undoStack.pop();Object.assign(u.p,u.was);redraw()}):null,
+   H('span',{className:'mu',textContent:'Changes are saved as you make them.'}),
+   H('button',{className:'on ps-go',textContent:z?'Start race (fix tyres first)':`Start race with ${name}`,disabled:!!z,onclick:()=>usePlan(String(i+1),r)})),
+  H('details',{},H('summary',{textContent:'Details: stint table, traffic, lap by lap'}),resultBox(r,r.time)))}
+const liveStrategy=VIEW.strategy;
+VIEW.strategy=b=>{if(!planCtx.pre||racing())return liveStrategy(b);
+ const wx=testWeather();
+ const testSel=choose([['forecast','the forecast'],['dry','a dry race'],...(S.rain?[]:[['rain','rain from a lap I choose']])],planCtx.test,v=>{planCtx.test=v;redraw()});
+ b.append(box2('Choose your strategy before the start',
+  H('div',{style:'display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline'},H('b',{style:'font-size:16px',textContent:(S.water>14?'🌧 ':forecast().change?'🌦 ':'☀ ')+forecastText()}),
+   H('span',{className:'mu',textContent:`${K.name} · ${LAPS} laps · track ${S.wx.track.toFixed(0)} °C · a stop costs about ${CAR.stop(0,true,false).loss.toFixed(0)} s (${CAR.stop(0,true,true).loss.toFixed(0)} s under a safety car)`})),
+  H('div',{style:'margin:6px 0'},weatherStrip()),
+  H('div',{className:'row',style:'align-items:center'},'Test against ',testSel,planCtx.test=='rain'?H('span',{},' lap ',numIn(wx.at,1,LAPS,v=>{planCtx.testLap=v;redraw()})):null,
+   ' Practice weather ',choose([['','as drawn'],['dry','Dry'],['arrives','Rain arrives'],['drying','Drying track'],['wet','Wet all race']],'',v=>v&&setWeather(v)),
+   H('span',{style:'margin-left:auto'}),planCtx.view=='edit'?null:btn('Edit / new strategy',()=>openEditor(cur)),
+   Object.assign(btn('Skip to race',()=>{planCtx.pre=false;closeRoom()}),{id:'skipPlan'}))));
+ var cur;
+ if(planCtx.view=='edit'){b.append(editor(wx));return}
+ const sug=suggestPlans(wx),plans=mine(),quick=Math.min(...sug.map(s=>s.r.time));
+ const items=[...sug.map(s=>({id:s.id,name:'Plan '+s.id,tag:s.id=='A'?(s.r.low>=25?' · suggested':' · best available'):s.r.time==quick?' · quickest':'',p:{seq0:s.seq0,stops:s.stops.map(x=>({...x}))},r:s.r})),
+  ...plans.map((p,i)=>({id:String(i+1),name:'My plan '+(i+1),tag:'',my:i,p,r:evaluate(p,wx)}))];
+ const best=Math.min(...items.filter(x=>!x.r.out&&!x.r.rule).map(x=>x.r.time),Infinity);
+ cur=items.find(x=>x.id==planCtx.sel)||items[0];
+ b.append(box2('Plans: select one to preview it',H('div',{className:'ps-head'},['Plan',`Laps 1 to ${LAPS}`,'Stops','Time','Tyre check'].map(t=>H('span',{textContent:t}))),
+  items.map(x=>{const [note,col]=check(x.r);return H('button',{className:'ps-row'+(x===cur?' sel':''),ariaPressed:x===cur,onclick:()=>showPlan(x.id)},
+   H('b',{textContent:x.name+x.tag}),timeline(x.r),H('span',{textContent:x.r.stops.length}),H('b',{textContent:delta(x.r,best)}),H('span',{textContent:note,style:'color:'+col}))}),
+  sug.length?null:note_('No suggested plan can finish from here. Build your own.')));
+ b.append(preview(cur,wx,sug,best));
+ const more=H('details',{open:!!planCtx.more,ontoggle:e=>{planCtx.more=e.target.open}},H('summary',{textContent:'Details: stint table, traffic, lap by lap and chances'}),resultBox(cur.r,best),chanceBox(plans.map((p,i)=>({name:'My plan '+(i+1),p}))));
+ b.append(more)};
 
 </script>
 </body>
